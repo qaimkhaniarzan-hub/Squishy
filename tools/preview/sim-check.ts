@@ -1,4 +1,3 @@
-/* Headless physics sanity check: run a few scenarios and print numbers. */
 import { SoftBody, WorkArea } from '../../src/shared/softbody';
 import { BODY_RADIUS, PHYS_DT } from '../../src/shared/constants';
 
@@ -21,7 +20,6 @@ function stat(b: SoftBody, label: string) {
   );
 }
 
-// 1. Settle.
 const b = new SoftBody(640, floor - 60, area);
 run(b, 1);
 stat(b, 'settle 1s');
@@ -30,7 +28,6 @@ stat(b, 'settle 3s');
 run(b, 3);
 stat(b, 'settle 6s');
 
-// 2. Hop.
 b.addVelocity(120, -520);
 let minY = Infinity;
 let maxSpeed = 0;
@@ -41,12 +38,10 @@ run(b, 2, () => {
 stat(b, 'after hop (+2s)');
 console.log('  hop apex centerY =', minY.toFixed(1), 'maxSpeed =', maxSpeed.toFixed(1));
 
-// 3. Throw hard at the floor.
 b.addVelocity(700, 300);
 run(b, 2);
 stat(b, 'after throw (+2s)');
 
-// 4. Grab and lift high.
 b.layout(640, floor - 60);
 run(b, 1);
 console.log('grab:', b.grab(640, floor - 34), 'index', b.grabbed);
@@ -64,7 +59,6 @@ b.release(500, -200);
 run(b, 2);
 stat(b, 'after release (+2s)');
 
-// 5. Stability with chaos, check for NaN.
 const b2 = new SoftBody(200, floor - 60, area);
 let bad = false;
 let i = 0;

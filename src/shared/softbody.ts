@@ -1,15 +1,3 @@
-/**
- * Squish soft-body simulation.
- *
- * The blob is a ring of point masses around a closed loop:
- *  - neighbouring nodes are joined by damped springs (keeps the perimeter from tearing),
- *  - next-neighbour springs add bending stiffness (resists collapsing into a flat puddle),
- *  - an internal "air pressure" pushes every edge outward when the enclosed area is smaller than rest,
- *  - gravity, floor / wall / ceiling collisions with restitution and friction.
- *
- * Units: DIP for lengths, seconds for time. Node mass is 1, so force == acceleration.
- */
-
 import { BODY_RADIUS, NODE_COUNT } from './constants';
 
 export interface WorkArea {
@@ -20,28 +8,18 @@ export interface WorkArea {
 }
 
 export interface SoftBodyParams {
-  /** Perimeter spring stiffness (1/s^2) and damping (1/s). */
   edgeK: number;
   edgeC: number;
-  /** Next-neighbour spring stiffness and damping. */
   bendK: number;
   bendC: number;
-  /** Pressure coefficient. */
   pressureK: number;
-  /** Gravity (DIP/s^2). */
   gravity: number;
-  /** Global velocity damping (1/s). */
   linearDamp: number;
-  /** Bounciness against floor / walls / ceiling (0..1). */
   restitution: number;
-  /** Horizontal speed retained per sub-step while touching the floor (0..1). */
   friction: number;
-  /** Acceleration spring pulling the grabbed node to the cursor (1/s^2) and its damping (1/s). */
   grabK: number;
   grabC: number;
-  /** Speed cap (DIP/s). */
   maxSpeed: number;
-  /** Restitution for walls is slightly lower than the floor. */
   wallRestitution: number;
 }
 
@@ -61,9 +39,7 @@ export const DEFAULT_SOFTBODY_PARAMS: SoftBodyParams = {
   wallRestitution: 0.36,
 };
 
-/** Distance from the work-area side edges at which boundary nodes bounce (DIP). */
 const WALL_MARGIN = 10;
-/** Distance from the top of the work area at which boundary nodes bounce (DIP). */
 const CEIL_MARGIN = 8;
 
 export class SoftBody {
@@ -84,12 +60,10 @@ export class SoftBody {
 
   bounds: WorkArea;
 
-  /** Index of the grabbed node, or -1. */
   grabbed = -1;
   private grabX = 0;
   private grabY = 0;
 
-  /** Multiplier on the pressure force (lowered while asleep so the blob relaxes flatter). */
   pressureScale = 1;
 
   constructor(centerX: number, centerY: number, bounds: WorkArea, radius = BODY_RADIUS, params: Partial<SoftBodyParams> = {}) {
@@ -113,7 +87,6 @@ export class SoftBody {
     this.layout(centerX, centerY);
   }
 
-  /** Put the nodes on a circle around (cx, cy) with zero velocity. */
   layout(cx: number, cy: number): void {
     const n = this.n;
     for (let i = 0; i < n; i++) {
@@ -130,7 +103,6 @@ export class SoftBody {
     this.bounds = { ...bounds };
   }
 
-  /** Pull every node back inside the current work area (after a display / taskbar change). */
   clampToBounds(): void {
     const left = this.bounds.x + WALL_MARGIN;
     const right = this.bounds.x + this.bounds.width - WALL_MARGIN;
@@ -174,7 +146,6 @@ export class SoftBody {
     return Math.abs(a) * 0.5;
   }
 
-  /** Approximate bounding box of the ring (node positions only, good enough for layout / hit area). */
   boundsOfBody(): { minX: number; maxX: number; minY: number; maxY: number } {
     let minX = Infinity;
     let maxX = -Infinity;
@@ -189,7 +160,6 @@ export class SoftBody {
     return { minX, maxX, minY, maxY };
   }
 
-  /** Maximum node speed (DIP/s). */
   maxNodeSpeed(): number {
     let m = 0;
     for (let i = 0; i < this.n; i++) {
@@ -199,7 +169,6 @@ export class SoftBody {
     return m;
   }
 
-  /** True when the blob is resting quietly on the floor. */
   isResting(maxSpeed = 26): boolean {
     if (this.grabbed >= 0) return false;
     const floorY = this.bounds.y + this.bounds.height;
@@ -213,7 +182,6 @@ export class SoftBody {
     return touchingFloor && this.maxNodeSpeed() < maxSpeed;
   }
 
-  /** Add the same velocity to every node (used for hops and throws). */
   addVelocity(dvx: number, dvy: number): void {
     for (let i = 0; i < this.n; i++) {
       this.vx[i] += dvx;
@@ -221,7 +189,6 @@ export class SoftBody {
     }
   }
 
-  /** Horizontal acceleration to all nodes for this sub-step (used for gentle steering). */
   addAcceleration(fx: number, fy: number): void {
     for (let i = 0; i < this.n; i++) {
       this.ax[i] += fx;
@@ -229,10 +196,6 @@ export class SoftBody {
     }
   }
 
-  /**
-   * Grab the node nearest to (x, y) if the point is on or close to the blob.
-   * Returns true when a node was grabbed.
-   */
   grab(x: number, y: number, pad = 8): boolean {
     let inside = false;
     let best = -1;
@@ -244,9 +207,7 @@ export class SoftBody {
       const y1 = this.py[i];
       const x2 = this.px[j];
       const y2 = this.py[j];
-      // Ray cast for inside test.
       if (y1 > y !== y2 > y && x < ((x2 - x1) * (y - y1)) / (y2 - y1) + x1) inside = !inside;
-      // Distance to segment.
       const dx = x2 - x1;
       const dy = y2 - y1;
       const l2 = dx * dx + dy * dy || 1;
@@ -254,7 +215,6 @@ export class SoftBody {
       const d = Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy));
       if (d < bestDist) {
         bestDist = d;
-        // Choose the closer endpoint of the nearest edge as the pin.
         best = Math.hypot(x - x1, y - y1) <= Math.hypot(x - x2, y - y2) ? i : j;
       }
     }
@@ -270,7 +230,6 @@ export class SoftBody {
     this.grabY = y;
   }
 
-  /** Release the grabbed node, applying a throw velocity (DIP/s) to the whole blob. */
   release(throwVx = 0, throwVy = 0): void {
     if (this.grabbed < 0) return;
     this.grabbed = -1;
@@ -279,10 +238,8 @@ export class SoftBody {
     const s = Math.hypot(throwVx, throwVy);
     if (s > 0) {
       const cap = Math.min(1, vmax / s);
-      // Only clamp the added throw if it is absurdly large; node velocities are capped below.
       if (cap < 1) {
         for (let i = 0; i < this.n; i++) {
-          // Undo the excess by scaling just the added part.
           this.vx[i] -= throwVx * (1 - cap);
           this.vy[i] -= throwVy * (1 - cap);
         }
@@ -290,7 +247,6 @@ export class SoftBody {
     }
   }
 
-  /** True when point (x, y) is on the blob or within `pad` of its outline. */
   hitTest(x: number, y: number, pad = 0): boolean {
     let inside = false;
     let best = Infinity;
@@ -312,7 +268,6 @@ export class SoftBody {
     return inside || best <= pad;
   }
 
-  /** Advance the simulation by one fixed sub-step. */
   step(dt: number): void {
     const n = this.n;
     const { edgeK, edgeC, bendK, bendC, pressureK, gravity, linearDamp, restitution, friction, grabK, grabC, maxSpeed, wallRestitution } = this.params;
@@ -328,7 +283,6 @@ export class SoftBody {
       ay[i] = gravity;
     }
 
-    // Perimeter springs.
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       const dx = px[j] - px[i];
@@ -346,7 +300,6 @@ export class SoftBody {
       ay[j] -= fy;
     }
 
-    // Bending springs (next-neighbour).
     for (let i = 0; i < n; i++) {
       const j = (i + 2) % n;
       const dx = px[j] - px[i];
@@ -364,7 +317,6 @@ export class SoftBody {
       ay[j] -= fy;
     }
 
-    // Pressure: push every edge outward when the enclosed area is below rest.
     let area2 = 0;
     let cx = 0;
     let cy = 0;
@@ -377,7 +329,6 @@ export class SoftBody {
     const area = Math.abs(area2) * 0.5;
     cx /= n;
     cy /= n;
-    // Clamped area ratio keeps the pressure finite even if the ring is momentarily crushed.
     const pressure = pressureK * this.pressureScale * (this.restArea / Math.max(area, this.restArea * 0.2) - 1);
     if (pressure !== 0) {
       for (let i = 0; i < n; i++) {
@@ -401,14 +352,12 @@ export class SoftBody {
       }
     }
 
-    // Grab constraint: spring-damper pulling the grabbed node toward the cursor.
     const g = this.grabbed;
     if (g >= 0) {
       ax[g] += grabK * (this.grabX - px[g]) - grabC * vx[g];
       ay[g] += grabK * (this.grabY - py[g]) - grabC * vy[g];
     }
 
-    // Integrate (semi-implicit Euler) with a speed cap.
     const damp = Math.max(0, 1 - linearDamp * dt);
     for (let i = 0; i < n; i++) {
       let nvx = (vx[i] + ax[i] * dt) * damp;
@@ -424,7 +373,6 @@ export class SoftBody {
       py[i] += nvy * dt;
     }
 
-    // Collisions.
     const left = this.bounds.x + WALL_MARGIN;
     const right = this.bounds.x + this.bounds.width - WALL_MARGIN;
     const top = this.bounds.y + CEIL_MARGIN;
@@ -446,7 +394,6 @@ export class SoftBody {
         if (vy[i] > 0) vy[i] = Math.abs(vy[i]) > 140 ? -vy[i] * restitution : 0;
         vx[i] *= friction;
       }
-      // If a wall pushes a node into the floor and vice versa, the floor still wins above.
       if (py[i] > floor) py[i] = floor;
     }
   }

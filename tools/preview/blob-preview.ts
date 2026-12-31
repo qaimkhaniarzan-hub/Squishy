@@ -1,7 +1,3 @@
-/**
- * Art preview for Squish's blob (Codixel workflow: render, look, iterate).
- * Renders real soft-body poses through the shared rasterizer and lays them out on a Codixel sheet.
- */
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,7 +24,6 @@ function toBuf(rgba: Uint8ClampedArray): any {
   return b;
 }
 
-/** Render a body with the window centered on the blob, like the app does. */
 function shot(body: SoftBody, face: Partial<FaceStyle>, time = 0): any {
   const c = body.center();
   const originX = Math.round(c.x - WIN_SIZE / 2);
@@ -44,20 +39,16 @@ const steps = (b: SoftBody, seconds: number, each?: (t: number) => void) => {
   }
 };
 
-// 1. Resting after settling.
 const rest = new SoftBody(640, floor - 60, area);
 steps(rest, 4);
-// 2. Mid-hop (slightly stretched).
 const hop = new SoftBody(640, floor - 60, area);
 steps(hop, 3);
 hop.addVelocity(120, -300);
 steps(hop, 0.22);
-// 3. Squashed on landing.
 const squash = new SoftBody(640, floor - 60, area);
 steps(squash, 3);
 squash.addVelocity(0, 420);
 steps(squash, 0.055);
-// 4. Grabbed and stretched upward by the top node.
 const grab = new SoftBody(640, floor - 60, area);
 steps(grab, 3);
 grab.grab(640, floor - 36);
@@ -65,7 +56,6 @@ const topStart = floor - 36;
 steps(grab, 1.1, (t) => {
   grab.setGrabTarget(640 + Math.sin(t * 3) * 14, topStart - 140 * Math.min(1, t / 0.9));
 });
-// 5. Sleeping: flatter, relaxed pressure, closed eyes.
 const sleep = new SoftBody(640, floor - 60, area);
 sleep.pressureScale = 0.55;
 steps(sleep, 4);
@@ -90,7 +80,6 @@ const sheet = P.sheet(frames.map((f) => ({ buf: f.buf, label: f.label, scale: 3 
 });
 P.save(sheet, path.join(OUT, 'blob-preview.png'));
 
-// Zoomed sheet for close inspection of shading and face.
 const zoom = P.sheet(
   [
     { buf: frames[0].buf, label: 'REST X6', scale: 6 },
@@ -102,7 +91,6 @@ const zoom = P.sheet(
 );
 P.save(zoom, path.join(OUT, 'blob-preview-zoom.png'));
 
-// 1x + 3x look at the resting blob on a light background too.
 const lightSheet = P.sheet(
   [
     { buf: frames[0].buf, label: 'REST 3X', scale: 3 },
@@ -114,7 +102,6 @@ const lightSheet = P.sheet(
 );
 P.save(lightSheet, path.join(OUT, 'blob-preview-light.png'));
 
-// Palette usage stats for the resting frame (Codixel: most of the ramp should be in use).
 const counts = new Map<string, number>();
 for (const v of frames[0].buf.px) {
   if (!(v >>> 24)) continue;

@@ -1,13 +1,3 @@
-/**
- * PetEngine — the whole brain of the blob.
- *
- * Runs in the renderer: owns the soft body, behaviour state machine, particles, stats,
- * window-follow logic and the per-frame pixel buffer. React only draws the name dialog.
- *
- * Time convention: `t` is a monotonic clock in seconds (performance.now() / 1000 in the app).
- * `dt` is the frame delta in seconds.
- */
-
 import { BODY_RADIUS, DEFAULT_PET_NAME, GRID, PHYS_DT, PIXEL, WIN_SIZE } from '../../shared/constants';
 import { COLORWAYS, Colorway, DEFAULT_COLORWAY, RGB } from '../../shared/palette';
 import { SoftBody, WorkArea } from '../../shared/softbody';
@@ -36,7 +26,6 @@ export interface EngineCallbacks {
   moveWindow(x: number, y: number): void;
   setInteractive(interactive: boolean): void;
   summarize(summary: PetSummary): void;
-  /** Called whenever something worth saving changed (petting, feeding, settings, rename...). */
   onChange(): void;
 }
 
@@ -61,9 +50,9 @@ interface Particle {
   color?: RGB;
 }
 
-const HOVER_PAD = 7; // DIP around the blob that still counts as hover
-const CLICK_TIME = 0.3; // s — shorter press without movement = pet
-const CLICK_MOVE = 9; // DIP
+const HOVER_PAD = 7;
+const CLICK_TIME = 0.3;
+const CLICK_MOVE = 9;
 const THROW_SCALE = 0.8;
 const MAX_THROW_X = 1500;
 const MAX_THROW_Y = 1300;
@@ -77,7 +66,6 @@ const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 
-/** Bayer 4x4 thresholds (same matrix as the rasterizer) for pixel-dissolve fades. */
 const BT = new Float32Array([0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16));
 const bt = (x: number, y: number): number => BT[((y & 3) << 2) | (x & 3)];
 
@@ -137,7 +125,6 @@ export class PetEngine {
   private particles: Particle[] = [];
   private lastSummaryKey = '';
 
-  /** Offline decay actually applied at startup (for debugging / tests). */
   readonly offlineHoursApplied: number;
 
   constructor(save: SaveData, display: DisplayInfo, cursor: CursorInfo, cb: EngineCallbacks) {
@@ -147,7 +134,6 @@ export class PetEngine {
     this.name = (save.name || DEFAULT_PET_NAME).trim().slice(0, 16) || DEFAULT_PET_NAME;
     this.named = !!save.named;
 
-    // Offline progression: gentle, capped so the blob is never punishing to come back to.
     const nowMs = Date.now();
     const elapsedH = clamp((nowMs - (save.lastSeenAt || nowMs)) / 3600000, 0, 8);
     this.offlineHoursApplied = elapsedH;
@@ -158,7 +144,6 @@ export class PetEngine {
     };
     this.settings = { follow: save.settings.follow !== false, paused: !!save.settings.paused };
 
-    // Start where we left off if that point still makes sense on the current display.
     const area = this.workArea;
     const floor = area.y + area.height;
     let cx = area.x + area.width / 2;
@@ -181,10 +166,6 @@ export class PetEngine {
     this.nextWanderAt = 1.6;
     this.nextBlinkAt = rand(1.5, 4);
   }
-
-  // ---------------------------------------------------------------------------------------
-  // Inputs from the host
-  // ---------------------------------------------------------------------------------------
 
   setCursor(c: CursorInfo, t: number): void {
     if (this.lastCursorSampleT > 0) {
@@ -217,19 +198,13 @@ export class PetEngine {
     }
   }
 
-  /** Current window top-left (DIP). */
   windowPosition(): { x: number; y: number } {
     return { x: this.winX, y: this.winY };
   }
 
-  // ---------------------------------------------------------------------------------------
-  // Pointer interaction (pointer events on the canvas, world coordinates in DIP)
-  // ---------------------------------------------------------------------------------------
-
   pointerDown(button: number, worldX: number, worldY: number, t: number): void {
     if (button !== 0) return;
     if (this.naming) return;
-    // Use the freshest pointer position for the grab itself.
     this.cursor = { ...this.cursor, x: worldX, y: worldY };
 
     if (this.mode === 'sleeping') {
@@ -266,7 +241,6 @@ export class PetEngine {
     const moved = Math.hypot(this.cursor.x - this.grabStartX, this.cursor.y - this.grabStartY);
 
     if (held < CLICK_TIME && moved < CLICK_MOVE) {
-      // A click: pet!
       this.body.release(0, 0);
       this.mode = 'idle';
       this.pet(t);
@@ -299,10 +273,6 @@ export class PetEngine {
     }
   }
 
-  // ---------------------------------------------------------------------------------------
-  // Commands (tray / context menu)
-  // ---------------------------------------------------------------------------------------
-
   command(cmd: PetCommand, t: number): void {
     switch (cmd) {
       case 'pet':
@@ -332,7 +302,6 @@ export class PetEngine {
         this.resetPosition(t);
         break;
       case 'rename':
-        // Handled by App (shows the name dialog and calls setNaming).
         break;
     }
   }
@@ -361,10 +330,6 @@ export class PetEngine {
     this.named = true;
     this.emitChange();
   }
-
-  // ---------------------------------------------------------------------------------------
-  // Actions
-  // ---------------------------------------------------------------------------------------
 
   private pet(t: number): void {
     if (this.mode === 'grabbed') return;
@@ -430,17 +395,12 @@ export class PetEngine {
     this.emitChange();
   }
 
-  // ---------------------------------------------------------------------------------------
-  // Per-frame update
-  // ---------------------------------------------------------------------------------------
-
   frame(t: number, dt: number): void {
     if (dt <= 0) return;
     const d = Math.min(dt, 0.05);
     this.animTime += d;
     this.lastT = t;
 
-    // --- Stats over time ---------------------------------------------------------------
     const hours = d / 3600;
     this.stats.fullness = clamp01(this.stats.fullness - FULLNESS_DRAIN_PER_HOUR * hours);
     if (this.mode === 'sleeping') {
@@ -452,7 +412,6 @@ export class PetEngine {
       this.body.pressureScale += (1 - this.body.pressureScale) * Math.min(1, d * 3);
     }
 
-    // --- Mode transitions --------------------------------------------------------------
     if (this.mode === 'happy' && t >= this.happyUntil) {
       this.mode = 'idle';
       this.modeEntered = t;
@@ -475,7 +434,6 @@ export class PetEngine {
       }
     }
 
-    // --- Pending nap -------------------------------------------------------------------
     if (this.pendingNap && this.mode === 'idle' && this.body.isResting()) {
       this.enterSleep(t);
       this.pendingNap = false;
@@ -483,7 +441,6 @@ export class PetEngine {
       this.pendingNap = false;
     }
 
-    // --- Cookie (feeding) --------------------------------------------------------------
     if (this.cookie) {
       const ck = this.cookie;
       ck.vy += 900 * d;
@@ -508,18 +465,15 @@ export class PetEngine {
       }
     }
 
-    // --- Grabbing ----------------------------------------------------------------------
     if (this.mode === 'grabbed') {
       this.body.setGrabTarget(this.cursor.x, this.cursor.y);
     }
 
-    // --- Wandering / sleeping decisions ------------------------------------------------
     if (this.mode === 'idle' && !this.naming && !this.cookie) {
       if (t >= this.nextWanderAt) this.wander(t);
       this.maybeSleep(t);
     }
 
-    // --- Eye direction & blinking ------------------------------------------------------
     const c = this.body.center();
     let tx = 0;
     let ty = 0;
@@ -539,7 +493,6 @@ export class PetEngine {
       this.nextBlinkAt = t + rand(2.2, 6.5);
     }
 
-    // --- Physics (fixed sub-steps) -----------------------------------------------------
     this.accumulator += d;
     let steps = 0;
     while (this.accumulator >= PHYS_DT && steps < 8) {
@@ -549,10 +502,8 @@ export class PetEngine {
     }
     if (steps === 8) this.accumulator = 0;
 
-    // --- Particles ---------------------------------------------------------------------
     this.updateParticles(d);
 
-    // --- Window follows the blob -------------------------------------------------------
     const wx = Math.round(c.x - WIN_SIZE / 2);
     const wy = Math.round(c.y - WIN_SIZE / 2);
     if (wx !== this.winX || wy !== this.winY) {
@@ -561,7 +512,6 @@ export class PetEngine {
       this.cb.moveWindow(wx, wy);
     }
 
-    // --- Click-through / hover ---------------------------------------------------------
     const cursorFresh = t - this.cursorAt < 0.6;
     this.hover = cursorFresh && this.body.hitTest(this.cursor.x, this.cursor.y, HOVER_PAD);
     const wantInteractive = this.naming || this.mode === 'grabbed' || this.hover;
@@ -570,7 +520,6 @@ export class PetEngine {
       this.cb.setInteractive(wantInteractive);
     }
 
-    // --- Tray summary ------------------------------------------------------------------
     const summary: PetSummary = {
       name: this.name,
       stats: { ...this.stats },
@@ -600,8 +549,8 @@ export class PetEngine {
     if (!this.settings.paused && this.stats.energy > 0.2) {
       if (this.settings.follow && this.cursorAt > 0 && t - this.cursorAt < 1 && this.cursor.idleSeconds < 300) {
         const dx = this.cursor.x - c.x;
-        if (Math.abs(dx) > 70) dir = Math.sign(dx);
-        else if (Math.random() < 0.1) dir = Math.random() < 0.5 ? -1 : 1;
+        if (Math.abs(dx) > 38) dir = Math.sign(dx);
+        else if (Math.random() < 0.08) dir = Math.random() < 0.5 ? -1 : 1;
       } else {
         const chance = 0.42 + 0.18 * this.stats.affection - (this.stats.fullness < 0.2 ? 0.25 : 0);
         if (Math.random() < chance) dir = Math.random() < 0.5 ? -1 : 1;
@@ -629,10 +578,6 @@ export class PetEngine {
     }
   }
 
-  // ---------------------------------------------------------------------------------------
-  // Particles
-  // ---------------------------------------------------------------------------------------
-
   private spawnHearts(n: number): void {
     const bb = this.body.boundsOfBody();
     const c = this.body.center();
@@ -646,7 +591,6 @@ export class PetEngine {
         age: 0,
         life: rand(1.15, 1.6),
       });
-      void bb;
     }
   }
 
@@ -733,10 +677,6 @@ export class PetEngine {
     this.particles = alive;
   }
 
-  // ---------------------------------------------------------------------------------------
-  // Rendering
-  // ---------------------------------------------------------------------------------------
-
   private face(t: number): FaceStyle {
     let eyes: EyeStyle = 'open';
     let mouth: MouthStyle = 'neutral';
@@ -776,7 +716,6 @@ export class PetEngine {
     };
   }
 
-  /** Render the current frame into the RGBA pixel buffer (GRID x GRID). */
   renderPixels(t: number): Uint8ClampedArray {
     const face = this.face(t);
     const buf = renderBlob(this.body.px, this.body.py, {
@@ -791,13 +730,11 @@ export class PetEngine {
     const toGridX = (wx: number): number => Math.round((wx - this.winX) / PIXEL);
     const toGridY = (wy: number): number => Math.round((wy - this.winY) / PIXEL);
 
-    // Cookie (drawn before particles so crumbs from it stay on top).
     if (this.cookie) {
       const ck = this.cookie;
       drawPattern(buf, COOKIE_ROWS as unknown as string[], cookieColors(cw), toGridX(ck.x - (COOKIE_W * PIXEL) / 2), toGridY(ck.y - (COOKIE_H * PIXEL) / 2), COOKIE_OUTLINE);
     }
 
-    // Particles.
     for (const p of this.particles) {
       const remain = 1 - p.age / p.life;
       const dissolve = remain > 0.25 ? 0 : clamp01((0.25 - remain) / 0.25) * 0.9;
@@ -811,7 +748,6 @@ export class PetEngine {
       } else if (p.kind === 'alert') {
         drawFading(buf, ALERT_ROWS as unknown as string[], { X: cw.alert }, toGridX(p.x), toGridY(p.y), cw.ink, dissolve);
       } else {
-        // Crumb: single logical pixel, dissolving in its last quarter.
         if (dissolve === 0 || bt(toGridX(p.x), toGridY(p.y)) >= dissolve) {
           putPixel(buf, toGridX(p.x), toGridY(p.y), p.color ?? cw.crumb[1]);
         }
@@ -820,10 +756,6 @@ export class PetEngine {
 
     return buf;
   }
-
-  // ---------------------------------------------------------------------------------------
-  // Persistence & tray summary
-  // ---------------------------------------------------------------------------------------
 
   toSaveData(nowMs = Date.now()): SaveData {
     const c = this.body.center();
@@ -845,13 +777,11 @@ export class PetEngine {
   }
 }
 
-/** Draw an ASCII pattern with a deterministic Bayer dissolve fade (used for particles). */
 function drawFading(buf: Uint8ClampedArray, rows: string[], colors: Record<string, RGB>, x: number, y: number, outline: RGB, dissolve: number): void {
   if (dissolve <= 0) {
     drawPattern(buf, rows, colors, x, y, outline);
     return;
   }
-  // Fade: keep only pixels whose Bayer threshold survives; outline fades first.
   const h = rows.length;
   let w = 0;
   for (const r of rows) w = Math.max(w, r.length);

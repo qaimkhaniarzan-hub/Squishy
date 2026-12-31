@@ -1,10 +1,3 @@
-/**
- * Squish — Electron main process.
- *
- * Owns the transparent pet window, tray icon + menus, cursor polling, display tracking and
- * persistence. All pet logic lives in the renderer (PetEngine); main is a thin desktop shell.
- */
-
 import { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, powerMonitor, type Display, type MenuItemConstructorOptions } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -13,13 +6,21 @@ import type { CursorInfo, DisplayInfo, PetCommand, PetSummary, ReadyPayload, Sav
 
 app.setAppUserModelId('com.squish.pet');
 
+const IS_MAC = process.platform === 'darwin';
+const DEBUG = !!process.env.SQUISH_DEBUG;
+const NO_SHOW = !!process.env.SQUISH_DEBUG_NO_SHOW;
+function debug(...parts: unknown[]): void {
+  if (!DEBUG) return;
+  const line = `[${new Date().toISOString()}] ${parts.map((p) => (typeof p === 'string' ? p : JSON.stringify(p))).join(' ')}\n`;
+  if (process.env.SQUISH_DEBUG_LOG) fs.appendFileSync(process.env.SQUISH_DEBUG_LOG, line);
+  else process.stderr.write(line);
+}
+
 let win: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
 
-/** Mouse events reach the page (over the blob or a dialog). */
 let interactive = false;
-/** The window accepts keyboard focus (only while typing a name). */
 let focusable = false;
 
 let latestSummary: PetSummary | null = null;
@@ -27,10 +28,6 @@ let idleSeconds = 0;
 let pollTick = 0;
 let lastDisplayKey = '';
 let pollTimer: NodeJS.Timeout | null = null;
-
-// ---------------------------------------------------------------------------------------------
-// Persistence
-// ---------------------------------------------------------------------------------------------
 
 function savePath(): string {
   return path.join(app.getPath('userData'), 'pet.json');
@@ -92,10 +89,6 @@ function writeSave(data: SaveData): void {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Displays & cursor
-// ---------------------------------------------------------------------------------------------
-
 function toDisplayInfo(d: Display): DisplayInfo {
   return {
     id: d.id,
@@ -138,7 +131,6 @@ function startCursorPolling(): void {
     try {
       if (pollTick % 30 === 0) idleSeconds = powerMonitor.getSystemIdleTime();
     } catch {
-      /* ignore */
     }
     const cursor = currentCursor();
     if (!win.webContents.isDestroyed()) {
@@ -147,10 +139,6 @@ function startCursorPolling(): void {
     }
   }, 16);
 }
-
-// ---------------------------------------------------------------------------------------------
-// Window
-// ---------------------------------------------------------------------------------------------
 
 function applyMouseMode(): void {
   if (!win || win.isDestroyed()) return;
@@ -182,6 +170,7 @@ function createWindow(save: SaveData): void {
     fullscreenable: false,
     hasShadow: false,
     focusable: false,
+    acceptFirstMouse: true,
     show: false,
     title: APP_NAME,
     webPreferences: {
@@ -196,21 +185,55 @@ function createWindow(save: SaveData): void {
 
   win.setMenuBarVisibility(false);
   win.setAlwaysOnTop(true, 'screen-saver');
+  if (IS_MAC) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
 
-  // Always click-through until the renderer says the cursor is over the blob.
+  win.setMinimumSize(WIN_SIZE, WIN_SIZE);
+  win.setMaximumSize(WIN_SIZE, WIN_SIZE);
+  const pinned = win.getBounds();
+  if (pinned.width !== WIN_SIZE || pinned.height !== WIN_SIZE) {
+    win.setBounds({ x: pinned.x, y: pinned.y, width: WIN_SIZE, height: WIN_SIZE }, false);
+  }
+
   win.setIgnoreMouseEvents(true, { forward: true });
 
   win.once('ready-to-show', () => {
     if (!win || win.isDestroyed()) return;
-    win.showInactive();
-    win.setAlwaysOnTop(true, 'screen-saver');
+    if (!NO_SHOW) {
+      if (focusable) {
+        bringToFront();
+      } else {
+        win.showInactive();
+      }
+      win.setAlwaysOnTop(true, 'screen-saver');
+      if (IS_MAC) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+    }
+    debug('ready-to-show', win.getBounds(), 'focusable', focusable);
   });
 
   win.on('closed', () => {
     win = null;
   });
 
-  // Safety net: if the page crashes, bring the window back on reload.
+  if (DEBUG) {
+    const w = win;
+    const snap = (ev: string): void => {
+      if (w.isDestroyed()) return;
+      debug('win', ev, 'bounds', w.getBounds(), 'visible', w.isVisible(), 'focused', w.isFocused());
+    };
+    w.on('resize', () => snap('resize'));
+    w.on('move', () => snap('move'));
+    w.on('show', () => snap('show'));
+    w.on('hide', () => snap('hide'));
+    w.on('focus', () => snap('focus'));
+    w.on('blur', () => snap('blur'));
+    w.webContents.on('console-message', (details) => debug('console', details.level, details.message));
+    w.webContents.on('preload-error', (_e, p, err) => debug('preload-error', p, String(err)));
+    w.webContents.on('did-fail-load', (_e, code, desc) => debug('did-fail-load', code, desc));
+    w.webContents.on('render-process-gone', (_e, details) => debug('render-process-gone', details));
+    setTimeout(() => snap('t+2s'), 2000);
+    setTimeout(() => snap('t+6s'), 6000);
+  }
+
   win.webContents.on('render-process-gone', (_e, details) => {
     console.error('[squish] renderer gone:', details.reason);
   });
@@ -223,16 +246,19 @@ function createWindow(save: SaveData): void {
   }
 }
 
+function bringToFront(): void {
+  if (!win || win.isDestroyed()) return;
+  if (!win.isVisible()) win.show();
+  if (IS_MAC) app.focus({ steal: true });
+  win.focus();
+}
+
 function toggleVisible(): void {
   if (!win || win.isDestroyed()) return;
   if (win.isVisible()) win.hide();
   else win.showInactive();
   refreshTray();
 }
-
-// ---------------------------------------------------------------------------------------------
-// Tray & context menu
-// ---------------------------------------------------------------------------------------------
 
 function sendCommand(cmd: PetCommand): void {
   if (!win || win.isDestroyed()) return;
@@ -287,27 +313,55 @@ function refreshTray(): void {
 }
 
 function createTray(): void {
-  const iconPath = path.join(app.getAppPath(), 'assets', 'tray.png');
+  const iconPath = path.join(app.getAppPath(), 'assets', IS_MAC ? 'trayTemplate.png' : 'tray.png');
   let image = nativeImage.createFromPath(iconPath);
   if (image.isEmpty()) {
     console.warn('[squish] tray icon missing at', iconPath);
     image = nativeImage.createEmpty();
   }
+  if (IS_MAC) image.setTemplateImage(true);
   tray = new Tray(image);
   tray.setToolTip(APP_NAME);
   tray.setContextMenu(buildMenu());
-  tray.on('click', () => toggleVisible());
-  tray.on('double-click', () => toggleVisible());
+  if (!IS_MAC) {
+    tray.on('click', () => toggleVisible());
+    tray.on('double-click', () => toggleVisible());
+  }
 }
 
-// ---------------------------------------------------------------------------------------------
-// IPC
-// ---------------------------------------------------------------------------------------------
+function setupMacMenu(): void {
+  const template: MenuItemConstructorOptions[] = [
+    {
+      label: APP_NAME,
+      submenu: [
+        { role: 'about', label: `About ${APP_NAME}` },
+        { type: 'separator' },
+        { role: 'hide', label: `Hide ${APP_NAME}` },
+        { type: 'separator' },
+        { role: 'quit', label: `Quit ${APP_NAME}` },
+      ],
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'selectAll' },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
 
 function registerIpc(): void {
   ipcMain.handle('squish:ready', (): ReadyPayload => {
     const save = loadSave();
     const display = save.position ? displayForPoint(save.position.x, save.position.y) : toDisplayInfo(screen.getPrimaryDisplay());
+    debug('ipc ready ->', { savePos: save.position, display, winBounds: win && !win.isDestroyed() ? win.getBounds() : null });
     return { save, cursor: currentCursor(), display, now: Date.now() };
   });
 
@@ -322,23 +376,27 @@ function registerIpc(): void {
   ipcMain.on('squish:move', (_e, pos: { x: number; y: number }) => {
     if (!win || win.isDestroyed()) return;
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return;
-    win.setPosition(Math.round(pos.x), Math.round(pos.y), false);
+    if (DEBUG) debug('ipc move', pos);
+    win.setBounds({ x: Math.round(pos.x), y: Math.round(pos.y), width: WIN_SIZE, height: WIN_SIZE }, false);
   });
 
   ipcMain.on('squish:interactive', (_e, value: boolean) => {
     interactive = !!value;
+    debug('ipc interactive', interactive, win && !win.isDestroyed() ? win.getBounds() : null);
     applyMouseMode();
   });
 
   ipcMain.on('squish:focus', (_e, value: boolean) => {
     focusable = !!value;
     if (!win || win.isDestroyed()) return;
+    debug('ipc focus', focusable, 'before', win.getBounds());
     win.setFocusable(focusable);
     if (focusable) {
-      win.focus();
+      bringToFront();
     } else {
       win.blur();
     }
+    debug('ipc focus after', win.getBounds(), 'visible', win.isVisible());
     applyMouseMode();
   });
 
@@ -363,10 +421,6 @@ function registerIpc(): void {
   });
 }
 
-// ---------------------------------------------------------------------------------------------
-// App lifecycle
-// ---------------------------------------------------------------------------------------------
-
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
@@ -380,12 +434,15 @@ if (!gotLock) {
 
   app.whenReady().then(() => {
     const save = loadSave();
+    if (IS_MAC) {
+      setupMacMenu();
+      app.dock?.hide();
+    }
     registerIpc();
     createWindow(save);
     createTray();
     startCursorPolling();
 
-    // Keep the blob's world bounds in sync with monitor / taskbar changes.
     const notifyDisplay = (): void => {
       if (!win || win.isDestroyed()) return;
       lastDisplayKey = '';
@@ -401,7 +458,6 @@ if (!gotLock) {
     if (pollTimer) clearInterval(pollTimer);
   });
 
-  // Keep living in the tray when the (never really closed) window is gone.
   app.on('window-all-closed', () => {
     if (quitting) app.quit();
   });

@@ -1,20 +1,3 @@
-/**
- * Procedural pixel-art renderer for the blob.
- *
- * Every frame the soft-body ring is turned into pixels on a 56x56 logical grid:
- *  1. Chaikin-smooth the node ring into a organic outline.
- *  2. Fill the outline into a mask, clean 1px nubs / strips / holes (Codixel silhouette rule).
- *  3. Shade with a dome-like normal field built from the inner distance to the outline:
- *     tilted toward the top-left light, quantised into flat bands with thin Bayer-dithered
- *     strips only where two bands meet (`P.band` behaviour).
- *  4. Wrap the silhouette in a Codixel `selout` outline (lit colour on the light side,
- *     darkest shade colour on the far side).
- *  5. Draw the face (eyes / mouth / blush) in the blob's own deformed local frame so it
- *     squashes, stretches and tilts with the body.
- *
- * The same module runs in the Electron renderer and in Node preview scripts.
- */
-
 import { BODY_RADIUS, BODY_RADIUS_PX, GRID, PIXEL } from './constants';
 import { Colorway, MINT, RGB } from './palette';
 
@@ -22,15 +5,14 @@ export type EyeStyle = 'open' | 'closed' | 'happy' | 'wide';
 export type MouthStyle = 'neutral' | 'smile' | 'open' | 'sleep' | 'chew' | 'sad';
 
 export interface FaceStyle {
-  lookX: number; // -1 .. 1
-  lookY: number; // -1 .. 1
+  lookX: number;
+  lookY: number;
   eyes: EyeStyle;
   mouth: MouthStyle;
-  blush: number; // 0 .. 1
+  blush: number;
 }
 
 export interface RenderOptions {
-  /** Window top-left in world DIP. */
   originX: number;
   originY: number;
   colorway?: Colorway;
@@ -39,11 +21,9 @@ export interface RenderOptions {
   time?: number;
 }
 
-/** Bayer 4x4 threshold matrix, identical to Codixel's P.BT. */
 const BT = new Float32Array([0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16));
 const bt = (x: number, y: number): number => BT[((y & 3) << 2) | (x & 3)];
 
-/** Codixel P.band: flat bands, mixed with a thin dither strip where two bands meet. */
 function bandIndex(v: number, n: number, x: number, y: number, strip = 1 / 3): number {
   const c = v < 0 ? 0 : v > 1 ? 1 : v;
   const f = c * (n - 1);
@@ -53,16 +33,13 @@ function bandIndex(v: number, n: number, x: number, y: number, strip = 1 / 3): n
   return Math.min(n - 1, k + (bt(x, y) < th ? 1 : 0));
 }
 
-// Lighting: one top-left key light for the whole sprite.
 const LX = -0.421;
 const LY = -0.621;
 const LZ = 0.6619;
-/** How strongly the dome tilts the normal at the rim. */
 const TILT_K = 1.45;
 const LAMBERT_LO = 0.2;
 const LAMBERT_HI = 1.05;
 
-/** 0..1 fraction -> 0..255 sRGB byte. */
 const u8 = (v: number): number => (v < 0 ? 0 : v > 255 ? 255 : Math.round(v));
 
 export const DEFAULT_FACE: FaceStyle = {
@@ -73,7 +50,6 @@ export const DEFAULT_FACE: FaceStyle = {
   blush: 0,
 };
 
-/** Chaikin corner cutting on a closed polygon stored as a flat [x0,y0,x1,y1,...] array. */
 function chaikin(src: Float64Array, iterations: number): Float64Array {
   let cur = src;
   for (let it = 0; it < iterations; it++) {
@@ -96,10 +72,6 @@ function chaikin(src: Float64Array, iterations: number): Float64Array {
   return cur;
 }
 
-/**
- * Codixel smoothMask: removes 1px nubs, 1px strips and fills 1px holes/dents.
- * Operates on a small W x H boolean grid.
- */
 function smoothMask(mask: Uint8Array, W: number, H: number, passes = 2): void {
   const g = (a: Uint8Array, x: number, y: number): number => (x < 0 || y < 0 || x >= W || y >= H ? 0 : a[y * W + x]);
   let cur = mask.slice();
@@ -137,15 +109,10 @@ function smoothMask(mask: Uint8Array, W: number, H: number, passes = 2): void {
   mask.set(cur);
 }
 
-/** Reusable scratch buffers (single render loop; avoids per-frame garbage). */
 const SIZE = GRID * GRID;
 const mask = new Uint8Array(SIZE);
 const dist = new Float32Array(SIZE);
 
-/**
- * Render the blob for the current node positions into an RGBA buffer (GRID x GRID, row-major).
- * `nodesX` / `nodesY` are world positions in DIP.
- */
 export function renderBlob(nodesX: ArrayLike<number>, nodesY: ArrayLike<number>, opts: RenderOptions): Uint8ClampedArray {
   const cw = opts.colorway ?? MINT;
   const originX = opts.originX;
@@ -156,7 +123,6 @@ export function renderBlob(nodesX: ArrayLike<number>, nodesY: ArrayLike<number>,
   const out = new Uint8ClampedArray(SIZE * 4);
   const n = nodesX.length;
 
-  // --- 1. Node ring in logical pixel coordinates, smoothed. ------------------------------
   const ring = new Float64Array(n * 2);
   let cx = 0;
   let cy = 0;
@@ -197,7 +163,6 @@ export function renderBlob(nodesX: ArrayLike<number>, nodesY: ArrayLike<number>,
   mask.fill(0);
   dist.fill(0);
 
-  // --- 2. Fill mask (even-odd ray cast). ------------------------------------------------
   for (let py = y0; py <= y1; py++) {
     const sy = py + 0.5;
     for (let px = x0; px <= x1; px++) {
@@ -216,7 +181,6 @@ export function renderBlob(nodesX: ArrayLike<number>, nodesY: ArrayLike<number>,
 
   smoothMask(mask, GRID, GRID, 2);
 
-  // --- 3. Inner distance to the outline, for every filled pixel. -------------------------
   for (let py = y0; py <= y1; py++) {
     for (let px = x0; px <= x1; px++) {
       if (!mask[py * GRID + px]) continue;
@@ -241,7 +205,6 @@ export function renderBlob(nodesX: ArrayLike<number>, nodesY: ArrayLike<number>,
     }
   }
 
-  // --- 4. Colour + outline. -------------------------------------------------------------
   const bands = cw.bands;
   const nBands = bands.length;
   const invR = 1 / BODY_RADIUS_PX;
@@ -262,7 +225,6 @@ export function renderBlob(nodesX: ArrayLike<number>, nodesY: ArrayLike<number>,
         const d = dist[idx];
         const u = Math.min(1, d * invR);
         const tilt = TILT_K * Math.pow(1 - u, 1.15);
-        // Gradient of the distance field points inward; the surface normal tilts outward.
         const dl = px > 0 ? dist[idx - 1] : 0;
         const dr = px < GRID - 1 ? dist[idx + 1] : 0;
         const du = py > 0 ? dist[idx - GRID] : 0;
@@ -285,10 +247,7 @@ export function renderBlob(nodesX: ArrayLike<number>, nodesY: ArrayLike<number>,
     }
   }
 
-  // Codixel selout: transparent pixels touching the mask get a 1px outline.
-  // Light comes from the top-left (-1,-1): pixels on the top-left of the sprite take the lit
-  // colour, pixels on the bottom-right take the darkest shade.
-  const isMask = (x: number, y: number): number => (x < 0 || y < 0 || x >= GRID || y >= GRID ? 0 : mask[y * GRID + x]);
+  const isMask = (x: number, y: number): boolean => (x < 0 || y < 0 || x >= GRID || y >= GRID ? false : mask[y * GRID + x] === 1);
   for (let py = y0; py <= y1; py++) {
     for (let px = x0; px <= x1; px++) {
       if (mask[py * GRID + px]) continue;
@@ -298,12 +257,10 @@ export function renderBlob(nodesX: ArrayLike<number>, nodesY: ArrayLike<number>,
     }
   }
 
-  // --- 5. Face in the blob's local (deformed) frame. ------------------------------------
   if (!opts.hideFace) {
     const iRight = Math.round(n * 0.25) % n;
     const iBottom = Math.round(n * 0.5) % n;
     const iLeft = Math.round(n * 0.75) % n;
-    // Local axes derived from opposite nodes (grid coordinates).
     const lx = (i: number): number => ring[i * 2];
     const ly = (i: number): number => ring[i * 2 + 1];
     const hx = (lx(iRight) - lx(iLeft)) * 0.5;
@@ -313,8 +270,6 @@ export function renderBlob(nodesX: ArrayLike<number>, nodesY: ArrayLike<number>,
 
     const toPx = (fx: number, fy: number): [number, number] => [cx + hx * fx + vx * fy, cy + hy * fx + vy * fy];
 
-    // Only draw on pixels that are solidly inside (all 4 neighbours filled) so features never
-    // eat the silhouette or the outline.
     const interior = (px: number, py: number): boolean =>
       px >= 0 && py >= 0 && px < GRID && py < GRID && mask[py * GRID + px] === 1 && isMask(px - 1, py) && isMask(px + 1, py) && isMask(px, py - 1) && isMask(px, py + 1);
     const ink = (px: number, py: number, c: RGB = cw.ink): void => {
@@ -326,7 +281,6 @@ export function renderBlob(nodesX: ArrayLike<number>, nodesY: ArrayLike<number>,
     const shiftX = Math.round(lookX * 0.9);
     const shiftY = Math.round(lookY * 0.65);
 
-    // Blush (behind eyes / mouth).
     if (face.blush > 0.01) {
       const [blx, bly] = toPx(-0.58, 0.1);
       const [brx, bry] = toPx(0.58, 0.1);
@@ -334,7 +288,6 @@ export function renderBlob(nodesX: ArrayLike<number>, nodesY: ArrayLike<number>,
       const byl = Math.round(bly);
       const bxr = Math.round(brx);
       const byr = Math.round(bry);
-      // A 2x1 dash, softened with a single dither pixel on the outer side.
       ink(bxl - 1, byl, cw.blush);
       ink(bxl, byl, cw.blush);
       ink(bxr, byr, cw.blush);
@@ -345,34 +298,28 @@ export function renderBlob(nodesX: ArrayLike<number>, nodesY: ArrayLike<number>,
       }
     }
 
-    // Eyes.
     for (const side of [-1, 1] as const) {
       const [fx, fy] = toPx(side * 0.36, -0.2);
       let ex = Math.round(fx) + shiftX;
       let ey = Math.round(fy) + shiftY;
       if (face.eyes === 'open' || face.eyes === 'wide') {
-        // 2 x 3 eye block with a single glint pixel on the lit (top-left) side.
         ex -= 1;
         ey -= 1;
         for (let j = 0; j < 3; j++) for (let i = 0; i < 2; i++) ink(ex + i, ey + j);
         ink(ex, ey, cw.eyeShine);
         if (face.eyes === 'wide') {
-          // Extra glint below for the surprised look.
           ink(ex + 1, ey + 2, cw.eyeShine);
         }
       } else if (face.eyes === 'closed') {
-        // A sleepy 2px line.
         ink(ex - 1, ey, cw.ink);
         ink(ex, ey, cw.ink);
       } else {
-        // Happy closed eyes: little "^" arcs.
         ink(ex - 1, ey + 1, cw.ink);
         ink(ex, ey, cw.ink);
         ink(ex + 1, ey + 1, cw.ink);
       }
     }
 
-    // Mouth.
     {
       const [fx, fy] = toPx(0, 0.16);
       const mx = Math.round(fx);
@@ -418,12 +365,10 @@ export function renderBlob(nodesX: ArrayLike<number>, nodesY: ArrayLike<number>,
   return out;
 }
 
-/** Convert a hex byte triplet into a packed 32-bit ABGR value (Codixel Buf format). */
 export function rgbToAbgr(c: RGB): number {
   return ((0xff << 24) | (c[2] << 16) | (c[1] << 8) | c[0]) >>> 0;
 }
 
-/** Pack an RGBA buffer into a Codixel Buf-like object for preview sheets. */
 export function rgbaToBuf(buf: { w: number; h: number; px: Uint32Array }, rgba: Uint8ClampedArray, w: number, h: number): void {
   for (let i = 0; i < w * h; i++) {
     const a = rgba[i * 4 + 3];

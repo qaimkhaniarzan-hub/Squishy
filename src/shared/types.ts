@@ -1,18 +1,13 @@
 import type { WorkArea } from './softbody';
 
 export interface PetStats {
-  /** 0..1 — drops slowly; feeding restores it. */
   fullness: number;
-  /** 0..1 — drops while awake / hopping; naps restore it. */
   energy: number;
-  /** 0..1 — grows with petting and feeding. */
   affection: number;
 }
 
 export interface PetSettings {
-  /** Wander toward the mouse cursor when idle. */
   follow: boolean;
-  /** Pause autonomous hopping (the blob still reacts to you and eats). */
   paused: boolean;
 }
 
@@ -28,7 +23,6 @@ export interface SaveData {
   named: boolean;
   stats: PetStats;
   settings: PetSettings;
-  /** Blob centre in desktop DIP at the last save. */
   position: SavePosition | null;
   lastSeenAt: number;
   savedAt: number;
@@ -37,7 +31,6 @@ export interface SaveData {
 export interface CursorInfo {
   x: number;
   y: number;
-  /** Seconds since the last system-wide keyboard / mouse input. */
   idleSeconds: number;
 }
 
@@ -63,7 +56,6 @@ export interface ReadyPayload {
   now: number;
 }
 
-/** API exposed to the renderer through the preload script. */
 export interface SquishApi {
   ready(): Promise<ReadyPayload>;
   save(data: SaveData): void;

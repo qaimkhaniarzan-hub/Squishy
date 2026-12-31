@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Squish — a soft-body pixel blob for your desktop</title>
+  <meta name="description" content="Squish is a tiny pixel-art blob with a real soft body that lives on your desktop. It hops, naps, eats cookies and gets squished. Free and open source for Windows and macOS.">
+  <meta name="theme-color" content="#f3eddf">
+  <meta property="og:title" content="Squish — a soft-body pixel blob for your desktop">
+  <meta property="og:description" content="A tiny pixel-art blob with a real soft body that lives on your desktop.">
+  <meta property="og:image" content="assets/og.png">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header" id="top">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top">
+        <img src="assets/favicon.png" width="30" height="30" alt="">
+        <span>Squish</span>
+      </a>
+      <nav class="nav" aria-label="Primary">
+        <a href="#gallery">Gallery</a>
+        <a href="#desktop">On your desktop</a>
+        <a href="#features">Features</a>
+        <a href="#controls">Controls</a>
+        <a href="#art">Art</a>
+        <a href="#download">Download</a>
+        <a href="https://github.com/Bubblegumoxide/Squishy">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="kicker">A soft-body desktop pet</p>
+          <h1 id="hero-title">A soft little blob that lives on your desktop.</h1>
+          <p class="lead">Squish is a tiny pixel-art blob with a real soft body. It hops around, follows your cursor, naps in the corner, gets squished when you pick it up, and is always happy to see you.</p>
+          <div class="actions">
+            <a class="btn primary" href="#download">Download</a>
+            <a class="btn" href="https://github.com/Bubblegumoxide/Squishy">View on GitHub</a>
+          </div>
+          <p class="fineprint">Windows &amp; macOS &middot; MIT licence &middot; No account, no telemetry</p>
+        </div>
+        <figure class="hero-art">
+          <img src="assets/hero.png" width="560" height="380" alt="Pixel art of a large, happy mint-green blob with pink cheeks, surrounded by floating pink hearts, with a cookie on the floor beside it.">
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="gallery" aria-labelledby="gallery-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="gallery-title">A day in Pip&rsquo;s life</h2>
+          <p>Every pose below is the real renderer: a soft body simulated with springs and pressure, then drawn pixel by pixel with a six-colour palette.</p>
+        </div>
+        <div class="gallery">
+          <figure class="shot">
+            <img src="assets/rest.png" width="240" height="180" alt="Mint pixel blob resting on a dark teal floor.">
+            <figcaption><span class="name">Resting</span><span class="desc">Blinks, looks around and breathes in and out.</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="assets/happy.png" width="240" height="180" alt="Mint pixel blob with happy closed eyes and pink cheeks, surrounded by four pink hearts.">
+            <figcaption><span class="name">Petted</span><span class="desc">A quick click earns blush, happy eyes and floating hearts.</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="assets/hop.png" width="240" height="180" alt="Mint pixel blob hopping in mid-air above its shadow, with little speed lines behind it.">
+            <figcaption><span class="name">Hopping</span><span class="desc">Hops over to your cursor, or wanders off on its own.</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="assets/sleep.png" width="240" height="180" alt="Sleeping mint blob under a crescent moon with three Zs floating up.">
+            <figcaption><span class="name">Napping</span><span class="desc">Dozes off under a tiny moon when it runs low on energy.</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="assets/grab.png" width="240" height="180" alt="Stretched mint blob dangling in the air with wide eyes.">
+            <figcaption><span class="name">Picked up</span><span class="desc">Drag from anywhere on its body; it stretches and dangles.</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="assets/cookie.png" width="240" height="180" alt="Mint blob with a chewing mouth next to a chocolate-chip cookie, with crumbs around.">
+            <figcaption><span class="name">Cookie time</span><span class="desc">Feed it a cookie from the menu and it munches away.</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="assets/squash.png" width="240" height="180" alt="Squashed, wide mint blob on the ground with impact ticks on both sides.">
+            <figcaption><span class="name">Squish</span><span class="desc">Drop it, flick it, bounce it off the floor and the walls.</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="assets/startled.png" width="240" height="180" alt="Mint blob with wide eyes and a yellow exclamation mark above it.">
+            <figcaption><span class="name">Startled</span><span class="desc">A little alert when it gets woken up or grabbed.</span></figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="desktop" aria-labelledby="desktop-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="desktop-title">Always on top, never in the way</h2>
+          <p>Squish lives in a transparent, frameless window that sits above your other apps. It only catches the mouse while your cursor is actually on the blob; everywhere else, clicks pass straight through.</p>
+        </div>
+        <figure class="desktop-figure">
+          <img src="assets/desktop.png" width="960" height="540" alt="Pixel-art desktop at dusk: a notes window with a blob doodle sits on a purple wallpaper. On the taskbar to the right, the real blob sits beside a chocolate-chip cookie while the mouse cursor hovers over it.">
+          <figcaption>One blob, one cookie, and a taskbar that never sees it coming.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="features-title">What makes it squishy</h2>
+          <p>No sprite sheets and no fake physics: the shape you see is the simulation, projected onto a 56&times;56 pixel grid every frame.</p>
+        </div>
+        <div class="features">
+          <div class="feature">
+            <h3>A real soft body</h3>
+            <p>Twenty masses on a ring, joined by springs and filled with pressure. It squashes when it lands, stretches when you pull, and jiggles back into shape.</p>
+          </div>
+          <div class="feature">
+            <h3>Drawn, not animated</h3>
+            <p>Each frame is rasterised as pixel art: flat shaded bands, dither at the band edges, a selectively coloured outline, and a face that turns with the body.</p>
+          </div>
+          <div class="feature">
+            <h3>Wanders, follows, naps</h3>
+            <p>It hops around on its own, chases your cursor when Follow is on, and curls up for a nap after five minutes of idle time or when it is tired.</p>
+          </div>
+          <div class="feature">
+            <h3>Pet, pick up, throw</h3>
+            <p>Click for hearts and blush. Press and drag to pick it up by the nearest point of its body. Flick on release and it flies, bounces and settles.</p>
+          </div>
+          <div class="feature">
+            <h3>Snacks and naps</h3>
+            <p>Fullness, energy and affection drift slowly while it is awake. A cookie tops up fullness; a good nap restores energy; petting keeps affection glowing.</p>
+          </div>
+          <div class="feature">
+            <h3>Remembers you</h3>
+            <p>Name, stats, settings and position are saved to <code>pet.json</code> between sessions. Come back later and it has missed you, within reason.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="controls" aria-labelledby="controls-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="controls-title">How to play</h2>
+          <p>Everything works with one mouse button, one context menu and a tray icon.</p>
+        </div>
+        <div class="table-wrap">
+          <table class="keys">
+            <thead>
+              <tr><th scope="col">What you do</th><th scope="col">What happens</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Hover over the blob</th><td>The window becomes clickable and the cursor turns into a grab hand. Everywhere else the window is click-through.</td></tr>
+              <tr><th scope="row">Quick click</th><td>Pet it: happy eyes, pink cheeks and a few floating pixel hearts.</td></tr>
+              <tr><th scope="row">Press and drag</th><td>Pick it up by the nearest point of its soft body; it stretches and dangles as you move.</td></tr>
+              <tr><th scope="row">Release or flick</th><td>Drop it or throw it. It bounces off the floor and screen edges before settling.</td></tr>
+              <tr><th scope="row">Right-click the blob</th><td>Pet, Feed a cookie, Nap, Follow cursor, Pause wandering, Rename&hellip;, Reset position, Hide pet, Quit Squish.</td></tr>
+              <tr><th scope="row">Tray / menu-bar icon</th><td>The same menu, plus a tooltip with how the blob is doing. On Windows, clicking the tray icon hides or shows it.</td></tr>
+              <tr><th scope="row">Leave it alone</th><td>It hops around, follows your cursor, blinks and eventually falls asleep.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="art" aria-labelledby="art-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="art-title">Hand-picked pixels</h2>
+          <p>Six mint tones and a few accents. That is the whole palette, from the darkest outline to the top of the highlight.</p>
+        </div>
+        <div class="art-row">
+          <div>
+            <ul class="ramp" aria-label="Mint colour ramp, dark to light">
+              <li><span class="chip" style="background:#122E35"></span><code>#122E35</code></li>
+              <li><span class="chip" style="background:#1F6C6B"></span><code>#1F6C6B</code></li>
+              <li><span class="chip" style="background:#27A78A"></span><code>#27A78A</code></li>
+              <li><span class="chip" style="background:#3FD291"></span><code>#3FD291</code></li>
+              <li><span class="chip" style="background:#7BD99C"></span><code>#7BD99C</code></li>
+              <li><span class="chip" style="background:#B3E5BA"></span><code>#B3E5BA</code></li>
+            </ul>
+            <ul class="ramp accents" aria-label="Accent colours: heart pinks, butter yellow and ink">
+              <li><span class="chip" style="background:#BC3470"></span><code>#BC3470</code></li>
+              <li><span class="chip" style="background:#E0527A"></span><code>#E0527A</code></li>
+              <li><span class="chip" style="background:#F47C8E"></span><code>#F47C8E</code></li>
+              <li><span class="chip" style="background:#FAB0B8"></span><code>#FAB0B8</code></li>
+              <li><span class="chip" style="background:#FAD66E"></span><code>#FAD66E</code></li>
+              <li><span class="chip" style="background:#122630"></span><code>#122630</code></li>
+            </ul>
+          </div>
+          <div class="art-note">
+            <p>The ramp is hue-shifted the way <a href="https://github.com/mankidev/codixel">Codixel</a> does it: shadows drift toward blue, highlights toward yellow. Shading is quantised into flat bands, with a 4&times;4 Bayer dither only at the edges, and the outline is coloured separately on the lit and shaded sides.</p>
+            <p>The blob mesh is smoothed, height-mapped into a soft dome and lit from the top-left each frame, so the shading and the face always follow however it is being squashed. Codixel&rsquo;s <code>pixel.js</code> (MIT) is vendored in the repo and powers the preview sheets and app icons; the game itself applies the same rules in TypeScript.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="download" aria-labelledby="download-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="download-title">Take a blob home</h2>
+          <p>Free and open source under the MIT licence. Both builds are unsigned, so your OS will ask you to confirm the very first launch.</p>
+        </div>
+        <div class="downloads">
+          <article class="dl-card">
+            <h3>Windows</h3>
+            <p class="dl-sub">Windows 10 / 11 &middot; x64</p>
+            <div class="dl-links">
+              <a class="btn primary" href="https://github.com/Bubblegumoxide/Squishy/releases/latest/download/Squish-Setup-1.0.0.exe">Installer (.exe)</a>
+              <a class="btn" href="https://github.com/Bubblegumoxide/Squishy/releases/latest/download/Squish-Portable-1.0.0.exe">Portable (.exe)</a>
+            </div>
+            <p class="note">SmartScreen may say &ldquo;Windows protected your PC&rdquo;: choose <strong>More info</strong>, then <strong>Run anyway</strong>. The installer lets you pick a folder; the portable build just runs.</p>
+          </article>
+          <article class="dl-card">
+            <h3>macOS</h3>
+            <p class="dl-sub">macOS 12+ &middot; Apple silicon &amp; Intel</p>
+            <div class="dl-links">
+              <a class="btn primary" href="https://github.com/Bubblegumoxide/Squishy/releases/latest/download/Squish-1.0.0-mac-arm64.dmg">Apple silicon (.dmg)</a>
+              <a class="btn" href="https://github.com/Bubblegumoxide/Squishy/releases/latest/download/Squish-1.0.0-mac-x64.dmg">Intel (.dmg)</a>
+            </div>
+            <p class="note">Built on a macOS runner by the included GitHub Actions workflow; <code>.zip</code> builds are on the <a href="https://github.com/Bubblegumoxide/Squishy/releases/latest">releases page</a>. Unsigned: right-click Squish and choose <strong>Open</strong>, or run <code>xattr -cr /Applications/Squish.app</code>. Squish lives in the menu bar, with no Dock icon.</p>
+          </article>
+        </div>
+        <div class="source">
+          <h3>Or run it from source</h3>
+          <pre><code>npm install
+npm run dev        # Vite + Electron with hot reload
+npm run build      # production bundle
+npm start          # launch the built app
+npm run dist       # Windows installer + portable exe
+npm run dist:mac   # macOS dmg + zip (on a Mac)</code></pre>
+          <p>Requires Node.js 22+. The pet&rsquo;s save file lives at <code>%APPDATA%\Squish\pet.json</code> on Windows and <code>~/Library/Application Support/Squish/pet.json</code> on macOS.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <a class="brand" href="#top">
+        <img src="assets/favicon.png" width="24" height="24" alt="">
+        <span>Squish</span>
+      </a>
+      <p class="footer-note">A soft-body desktop blob built with Electron, React, TypeScript and Vite. Palette, hue-shift ramps and the banding, dither and selective-outline style follow <a href="https://github.com/mankidev/codixel">Codixel</a> by mankidev (MIT).</p>
+      <p class="footer-links"><a href="https://github.com/Bubblegumoxide/Squishy">GitHub</a> &middot; <a href="https://github.com/Bubblegumoxide/Squishy/releases/latest">Releases</a> &middot; <a href="https://github.com/mankidev/codixel">Codixel</a> &middot; MIT</p>
+    </div>
+  </footer>
+</body>
+</html>

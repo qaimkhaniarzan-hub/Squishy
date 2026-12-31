@@ -1,6 +1,3 @@
-/**
- * Preload bridge: exposes a narrow, typed API on window.squish.
- */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { CursorInfo, DisplayInfo, PetCommand, PetSummary, ReadyPayload, SaveData, SquishApi } from '../shared/types';
 
