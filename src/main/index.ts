@@ -1,0 +1,412 @@
+/**
+ * Squish — Electron main process.
+ *
+ * Owns the transparent pet window, tray icon + menus, cursor polling, display tracking and
+ * persistence. All pet logic lives in the renderer (PetEngine); main is a thin desktop shell.
+ */
+
+import { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, powerMonitor, type Display, type MenuItemConstructorOptions } from 'electron';
+import path from 'node:path';
+import fs from 'node:fs';
+import { APP_NAME, DEFAULT_PET_NAME, WIN_SIZE } from '../shared/constants';
+import type { CursorInfo, DisplayInfo, PetCommand, PetSummary, ReadyPayload, SaveData } from '../shared/types';
+
+app.setAppUserModelId('com.squish.pet');
+
+let win: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let quitting = false;
+
+/** Mouse events reach the page (over the blob or a dialog). */
+let interactive = false;
+/** The window accepts keyboard focus (only while typing a name). */
+let focusable = false;
+
+let latestSummary: PetSummary | null = null;
+let idleSeconds = 0;
+let pollTick = 0;
+let lastDisplayKey = '';
+let pollTimer: NodeJS.Timeout | null = null;
+
+// ---------------------------------------------------------------------------------------------
+// Persistence
+// ---------------------------------------------------------------------------------------------
+
+function savePath(): string {
+  return path.join(app.getPath('userData'), 'pet.json');
+}
+
+function clamp01(v: unknown, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback;
+}
+
+function sanitizeSave(raw: unknown): SaveData {
+  const r = (raw ?? {}) as Record<string, any>;
+  const stats = (r.stats ?? {}) as Record<string, unknown>;
+  const settings = (r.settings ?? {}) as Record<string, unknown>;
+  const pos = r.position as { x?: unknown; y?: unknown } | null | undefined;
+  const validPos = pos && typeof pos.x === 'number' && typeof pos.y === 'number' && Number.isFinite(pos.x) && Number.isFinite(pos.y);
+  return {
+    version: 1,
+    name: typeof r.name === 'string' && r.name.trim() ? r.name.trim().slice(0, 16) : DEFAULT_PET_NAME,
+    colorway: 'mint',
+    named: !!r.named,
+    stats: {
+      fullness: clamp01(stats.fullness, 0.75),
+      energy: clamp01(stats.energy, 0.9),
+      affection: clamp01(stats.affection, 0.5),
+    },
+    settings: {
+      follow: settings.follow !== false,
+      paused: !!settings.paused,
+    },
+    position: validPos ? { x: pos.x as number, y: pos.y as number } : null,
+    lastSeenAt: typeof r.lastSeenAt === 'number' && Number.isFinite(r.lastSeenAt) ? r.lastSeenAt : Date.now(),
+    savedAt: typeof r.savedAt === 'number' && Number.isFinite(r.savedAt) ? r.savedAt : Date.now(),
+  };
+}
+
+function defaultSave(): SaveData {
+  const now = Date.now();
+  return sanitizeSave({ named: false, lastSeenAt: now, savedAt: now });
+}
+
+function loadSave(): SaveData {
+  try {
+    const raw = fs.readFileSync(savePath(), 'utf8');
+    return sanitizeSave(JSON.parse(raw));
+  } catch {
+    return defaultSave();
+  }
+}
+
+function writeSave(data: SaveData): void {
+  try {
+    const file = savePath();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
+    fs.renameSync(tmp, file);
+  } catch (err) {
+    console.error('[squish] failed to save pet data:', err);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Displays & cursor
+// ---------------------------------------------------------------------------------------------
+
+function toDisplayInfo(d: Display): DisplayInfo {
+  return {
+    id: d.id,
+    workArea: { x: d.workArea.x, y: d.workArea.y, width: d.workArea.width, height: d.workArea.height },
+    scaleFactor: d.scaleFactor,
+  };
+}
+
+function displayForPoint(x: number, y: number): DisplayInfo {
+  return toDisplayInfo(screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) }));
+}
+
+function displayForWindow(): DisplayInfo {
+  if (win && !win.isDestroyed()) {
+    const b = win.getBounds();
+    return displayForPoint(b.x + b.width / 2, b.y + b.height / 2);
+  }
+  return toDisplayInfo(screen.getPrimaryDisplay());
+}
+
+function currentCursor(): CursorInfo {
+  const p = screen.getCursorScreenPoint();
+  return { x: p.x, y: p.y, idleSeconds };
+}
+
+function pushDisplayIfChanged(): void {
+  if (!win || win.isDestroyed()) return;
+  const info = displayForWindow();
+  const key = `${info.id}:${info.workArea.x},${info.workArea.y},${info.workArea.width},${info.workArea.height}:${info.scaleFactor}`;
+  if (key === lastDisplayKey) return;
+  lastDisplayKey = key;
+  win.webContents.send('squish:display', info);
+}
+
+function startCursorPolling(): void {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(() => {
+    if (!win || win.isDestroyed()) return;
+    pollTick++;
+    try {
+      if (pollTick % 30 === 0) idleSeconds = powerMonitor.getSystemIdleTime();
+    } catch {
+      /* ignore */
+    }
+    const cursor = currentCursor();
+    if (!win.webContents.isDestroyed()) {
+      win.webContents.send('squish:cursor', cursor);
+      pushDisplayIfChanged();
+    }
+  }, 16);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Window
+// ---------------------------------------------------------------------------------------------
+
+function applyMouseMode(): void {
+  if (!win || win.isDestroyed()) return;
+  if (interactive || focusable) win.setIgnoreMouseEvents(false);
+  else win.setIgnoreMouseEvents(true, { forward: true });
+}
+
+function createWindow(save: SaveData): void {
+  const primary = screen.getPrimaryDisplay();
+  const wa = primary.workArea;
+  const cx = save.position?.x ?? wa.x + wa.width / 2;
+  const cy = save.position?.y ?? wa.y + wa.height - 56;
+
+  win = new BrowserWindow({
+    width: WIN_SIZE,
+    height: WIN_SIZE,
+    x: Math.round(cx - WIN_SIZE / 2),
+    y: Math.round(cy - WIN_SIZE / 2),
+    useContentSize: true,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    hasShadow: false,
+    focusable: false,
+    show: false,
+    title: APP_NAME,
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+      spellcheck: false,
+    },
+  });
+
+  win.setMenuBarVisibility(false);
+  win.setAlwaysOnTop(true, 'screen-saver');
+
+  // Always click-through until the renderer says the cursor is over the blob.
+  win.setIgnoreMouseEvents(true, { forward: true });
+
+  win.once('ready-to-show', () => {
+    if (!win || win.isDestroyed()) return;
+    win.showInactive();
+    win.setAlwaysOnTop(true, 'screen-saver');
+  });
+
+  win.on('closed', () => {
+    win = null;
+  });
+
+  // Safety net: if the page crashes, bring the window back on reload.
+  win.webContents.on('render-process-gone', (_e, details) => {
+    console.error('[squish] renderer gone:', details.reason);
+  });
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    void win.loadURL(devUrl);
+  } else {
+    void win.loadFile(path.join(__dirname, '../renderer/index.html'));
+  }
+}
+
+function toggleVisible(): void {
+  if (!win || win.isDestroyed()) return;
+  if (win.isVisible()) win.hide();
+  else win.showInactive();
+  refreshTray();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tray & context menu
+// ---------------------------------------------------------------------------------------------
+
+function sendCommand(cmd: PetCommand): void {
+  if (!win || win.isDestroyed()) return;
+  if (cmd === 'rename' && !win.isVisible()) win.showInactive();
+  win.webContents.send('squish:command', cmd);
+}
+
+function statusLine(): string {
+  const s = latestSummary;
+  if (!s) return APP_NAME;
+  const parts = [`${s.name} — ${Math.round(s.stats.fullness * 100)}% full`, `${Math.round(s.stats.affection * 100)}% happy`];
+  if (s.sleeping) parts.push('napping');
+  return parts.join(' · ');
+}
+
+function buildMenu(): Menu {
+  const s = latestSummary;
+  const visible = !!win && !win.isDestroyed() && win.isVisible();
+  const template: MenuItemConstructorOptions[] = [
+    { label: statusLine(), enabled: false },
+    { type: 'separator' },
+    { label: 'Pet', click: () => sendCommand('pet') },
+    { label: 'Feed a cookie', click: () => sendCommand('feed') },
+    { label: 'Nap', click: () => sendCommand('nap') },
+    { type: 'separator' },
+    {
+      label: 'Follow cursor',
+      type: 'checkbox',
+      checked: s?.settings.follow ?? true,
+      click: () => sendCommand('toggle-follow'),
+    },
+    {
+      label: 'Pause wandering',
+      type: 'checkbox',
+      checked: s?.settings.paused ?? false,
+      click: () => sendCommand('toggle-pause'),
+    },
+    { type: 'separator' },
+    { label: 'Rename…', click: () => sendCommand('rename') },
+    { label: 'Reset position', click: () => sendCommand('reset-position') },
+    { label: visible ? 'Hide pet' : 'Show pet', click: () => toggleVisible() },
+    { type: 'separator' },
+    { label: `Quit ${APP_NAME}`, click: () => app.quit() },
+  ];
+  return Menu.buildFromTemplate(template);
+}
+
+function refreshTray(): void {
+  if (!tray) return;
+  tray.setToolTip(`${APP_NAME} — ${statusLine()}`);
+  tray.setContextMenu(buildMenu());
+}
+
+function createTray(): void {
+  const iconPath = path.join(app.getAppPath(), 'assets', 'tray.png');
+  let image = nativeImage.createFromPath(iconPath);
+  if (image.isEmpty()) {
+    console.warn('[squish] tray icon missing at', iconPath);
+    image = nativeImage.createEmpty();
+  }
+  tray = new Tray(image);
+  tray.setToolTip(APP_NAME);
+  tray.setContextMenu(buildMenu());
+  tray.on('click', () => toggleVisible());
+  tray.on('double-click', () => toggleVisible());
+}
+
+// ---------------------------------------------------------------------------------------------
+// IPC
+// ---------------------------------------------------------------------------------------------
+
+function registerIpc(): void {
+  ipcMain.handle('squish:ready', (): ReadyPayload => {
+    const save = loadSave();
+    const display = save.position ? displayForPoint(save.position.x, save.position.y) : toDisplayInfo(screen.getPrimaryDisplay());
+    return { save, cursor: currentCursor(), display, now: Date.now() };
+  });
+
+  ipcMain.handle('squish:display', (_e, point: { x: number; y: number }): DisplayInfo => {
+    return displayForPoint(Number(point?.x) || 0, Number(point?.y) || 0);
+  });
+
+  ipcMain.on('squish:save', (_e, data: unknown) => {
+    writeSave(sanitizeSave(data));
+  });
+
+  ipcMain.on('squish:move', (_e, pos: { x: number; y: number }) => {
+    if (!win || win.isDestroyed()) return;
+    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return;
+    win.setPosition(Math.round(pos.x), Math.round(pos.y), false);
+  });
+
+  ipcMain.on('squish:interactive', (_e, value: boolean) => {
+    interactive = !!value;
+    applyMouseMode();
+  });
+
+  ipcMain.on('squish:focus', (_e, value: boolean) => {
+    focusable = !!value;
+    if (!win || win.isDestroyed()) return;
+    win.setFocusable(focusable);
+    if (focusable) {
+      win.focus();
+    } else {
+      win.blur();
+    }
+    applyMouseMode();
+  });
+
+  ipcMain.on('squish:context-menu', () => {
+    if (!win || win.isDestroyed()) return;
+    buildMenu().popup({ window: win });
+  });
+
+  ipcMain.on('squish:state', (_e, summary: PetSummary) => {
+    if (!summary || typeof summary !== 'object') return;
+    latestSummary = {
+      name: String(summary.name ?? DEFAULT_PET_NAME).slice(0, 16),
+      stats: {
+        fullness: clamp01(summary.stats?.fullness, 0),
+        energy: clamp01(summary.stats?.energy, 0),
+        affection: clamp01(summary.stats?.affection, 0),
+      },
+      settings: { follow: summary.settings?.follow !== false, paused: !!summary.settings?.paused },
+      sleeping: !!summary.sleeping,
+    };
+    refreshTray();
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// App lifecycle
+// ---------------------------------------------------------------------------------------------
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (win && !win.isDestroyed()) {
+      win.showInactive();
+      refreshTray();
+    }
+  });
+
+  app.whenReady().then(() => {
+    const save = loadSave();
+    registerIpc();
+    createWindow(save);
+    createTray();
+    startCursorPolling();
+
+    // Keep the blob's world bounds in sync with monitor / taskbar changes.
+    const notifyDisplay = (): void => {
+      if (!win || win.isDestroyed()) return;
+      lastDisplayKey = '';
+      pushDisplayIfChanged();
+    };
+    screen.on('display-added', notifyDisplay);
+    screen.on('display-removed', notifyDisplay);
+    screen.on('display-metrics-changed', notifyDisplay);
+  });
+
+  app.on('before-quit', () => {
+    quitting = true;
+    if (pollTimer) clearInterval(pollTimer);
+  });
+
+  // Keep living in the tray when the (never really closed) window is gone.
+  app.on('window-all-closed', () => {
+    if (quitting) app.quit();
+  });
+
+  app.on('activate', () => {
+    if (win && !win.isDestroyed()) win.showInactive();
+  });
+}

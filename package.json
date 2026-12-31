@@ -1,0 +1,63 @@
+{
+  "name": "squish",
+  "productName": "Squish",
+  "version": "1.0.0",
+  "description": "Squish — a soft-body pixel blob that lives on your desktop.",
+  "main": "dist/main/index.cjs",
+  "author": "Squish",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "start": "electron .",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "preview:art": "tsx tools/preview/blob-preview.ts",
+    "icons": "tsx tools/preview/make-icons.ts",
+    "dist": "node scripts/build.mjs && electron-builder --win"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.27.0",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "build": {
+    "appId": "com.squish.pet",
+    "productName": "Squish",
+    "directories": {
+      "output": "release",
+      "buildResources": "assets"
+    },
+    "files": [
+      "dist/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "assets/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Squish-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Squish-Portable-${version}.${ext}"
+    }
+  }
+}
